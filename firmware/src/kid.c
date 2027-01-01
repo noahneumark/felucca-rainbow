@@ -958,8 +958,15 @@ static void kid_knobs(void)                       /* the knobs' state into the f
     }
     t->p[P_DLY] = (int16_t)clamp(kid.dly0 + kid.echo * 14, 0, 127);
     t->p[P_REV] = (int16_t)clamp(kid.rev0 + kid.echo * 6, 0, 127);
-    t->p[P_LD_PIT] = (int16_t)clamp(kid_snd(kid.fr)->vib + KID_WIG * 5, -64, 63);
-    t->p[P_LRATE] = 74;
+    {   /* WIGGLE's curve (Q8 per step, 0 = none): the first step is the rate at 6.3 Hz (74 -> 92, about 2.5 Hz
+         * before) and the pitch half (its 5 per step, less half the change). The change is flat at the bottom (steps
+         * 1 .. 4 about the same) and falls off quicker toward the top, gone at 8. Depth: KID_WIG * 5 * (512 - d) / 512;
+         * rate: 74 + 18 * d / 256 */
+        static const uint16_t WIG_D[9] = {0, 256, 256, 256, 252, 240, 208, 138, 0};
+        uint32_t w = KID_WIG > 8u ? 8u : KID_WIG, d = WIG_D[w];
+        t->p[P_LD_PIT] = (int16_t)clamp(kid_snd(kid.fr)->vib + (int32_t)(w * 5u * (512u - d) / 512u), -64, 63);
+        t->p[P_LRATE] = (int16_t)(74 + (18u * d + 128u) / 256u);
+    }
     t->p[P_CHRD] = kid.chord && !drum_track(t) ? CH_MAJ : CH_OFF;    /* 3 FRIENDS: a major chord on any key, white or
                                                                    * black, to find the magic ones (a drum friend: one drum a key) */
     t->p[P_VOICE] = kid.chord || kid.mode == KM_STRUM || kid.mode == KM_ACCORD || kid.mode == KM_CHORDS || kb_bud ? V_POLY :
